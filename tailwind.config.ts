@@ -32,7 +32,7 @@ const config: Config = {
         ring: "hsl(var(--ring))"
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"]
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"]
       },
       boxShadow: {
         glow: "0 0 80px rgba(45, 212, 191, 0.18)",
