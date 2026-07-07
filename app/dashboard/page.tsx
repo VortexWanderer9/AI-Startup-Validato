@@ -1,21 +1,22 @@
 import Link from "next/link";
 import { BarChart3, Heart, History, Plus } from "lucide-react";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth/options";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 
 export default async function DashboardPage() {
-  const supabase = await createSupabaseServerClient();
-  const { data: userData } = await supabase.auth.getUser();
+  const session = await getServerSession(authOptions);
 
-  if (!userData.user) {
+  if (!session?.user?.id) {
     return (
       <main className="flex min-h-screen items-center justify-center px-6">
         <Card className="max-w-md text-center">
           <CardHeader>
             <CardTitle>Dashboard requires sign in</CardTitle>
-            <CardDescription>Use a magic link to save history, favorites, and settings.</CardDescription>
+            <CardDescription>Sign in to save history, favorites, and settings.</CardDescription>
           </CardHeader>
           <Button asChild>
             <Link href="/auth">Sign in</Link>
@@ -25,16 +26,22 @@ export default async function DashboardPage() {
     );
   }
 
-  const { data: reports } = await supabase
-    .from("startup_reports")
-    .select("id,title,created_at,mode,report")
-    .eq("user_id", userData.user.id)
-    .order("created_at", { ascending: false });
-
-  const { count: favoriteCount } = await supabase
-    .from("favorites")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", userData.user.id);
+  const [reports, favoriteCount] = await Promise.all([
+    prisma.startupReport.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        createdAt: true,
+        mode: true,
+        report: true
+      }
+    }),
+    prisma.favorite.count({
+      where: { userId: session.user.id }
+    })
+  ]);
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-6 py-8">
@@ -51,12 +58,12 @@ export default async function DashboardPage() {
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card>
           <BarChart3 className="size-5 text-primary" />
-          <div className="mt-3 text-2xl font-semibold">{reports?.length ?? 0}</div>
+          <div className="mt-3 text-2xl font-semibold">{reports.length}</div>
           <p className="text-sm text-muted-foreground">Reports</p>
         </Card>
         <Card>
           <Heart className="size-5 text-primary" />
-          <div className="mt-3 text-2xl font-semibold">{favoriteCount ?? 0}</div>
+          <div className="mt-3 text-2xl font-semibold">{favoriteCount}</div>
           <p className="text-sm text-muted-foreground">Favorites</p>
         </Card>
         <Card>
@@ -67,16 +74,20 @@ export default async function DashboardPage() {
       </div>
 
       <div className="grid gap-4">
-        {(reports ?? []).map((row) => (
+        {reports.map((row) => (
           <Link key={row.id} href={`/reports/${row.id}`} className="glass rounded-lg p-5 transition hover:border-primary/40">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-medium">{row.title}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {formatDate(row.created_at)} · {row.mode} mode
+                  {formatDate(row.createdAt)} · {row.mode} mode
                 </p>
               </div>
-              <div className="text-2xl font-semibold">{row.report?.overallScore ?? "--"}</div>
+              <div className="text-2xl font-semibold">
+                {typeof row.report === "object" && row.report && "overallScore" in row.report
+                  ? String(row.report.overallScore)
+                  : "--"}
+              </div>
             </div>
           </Link>
         ))}

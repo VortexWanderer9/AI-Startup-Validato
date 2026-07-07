@@ -48,7 +48,7 @@ export default function Home() {
           <div className="mt-6 flex flex-wrap gap-3 text-sm text-muted-foreground">
             <span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-primary" />YC-style critique</span>
             <span className="flex items-center gap-2"><TrendingUp className="size-4 text-primary" />Animated charts</span>
-            <span className="flex items-center gap-2"><Shield className="size-4 text-primary" />Supabase history</span>
+            <span className="flex items-center gap-2"><Shield className="size-4 text-primary" />Local history</span>
           </div>
         </div>
         <AnalyzerForm />

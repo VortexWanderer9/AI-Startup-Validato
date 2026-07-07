@@ -1,27 +1,29 @@
 import { NextResponse } from "next/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth/options";
+import { prisma } from "@/lib/prisma";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await request.json();
-  const supabase = createSupabaseAdminClient();
+  const session = await getServerSession(authOptions);
 
-  if (!supabase) {
-    return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "Authentication is required." }, { status: 401 });
   }
 
-  const auth = await createSupabaseServerClient();
-  const { data } = await auth.auth.getUser();
-
-  const { error } = await supabase
-    .from("startup_reports")
-    .update({ is_public: Boolean(body.isPublic) })
-    .eq("id", id)
-    .eq("user_id", data.user?.id ?? "");
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  try {
+    await prisma.startupReport.updateMany({
+      where: {
+        id,
+        userId: session.user.id
+      },
+      data: {
+        isPublic: Boolean(body.isPublic)
+      }
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to update report." }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });

@@ -1,20 +1,24 @@
 import { notFound } from "next/navigation";
+import { getServerSession } from "next-auth";
 import { ReportView } from "@/components/report-view";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { authOptions } from "@/lib/auth/options";
+import { prisma } from "@/lib/prisma";
 import type { StartupReport } from "@/lib/types";
 
 export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const supabase = await createSupabaseServerClient();
-  const { data: userData } = await supabase.auth.getUser();
+  const session = await getServerSession(authOptions);
 
-  const { data } = await supabase
-    .from("startup_reports")
-    .select("report,is_public,user_id")
-    .eq("id", id)
-    .single();
+  const data = await prisma.startupReport.findUnique({
+    where: { id },
+    select: {
+      report: true,
+      isPublic: true,
+      userId: true
+    }
+  });
 
-  if (!data || (!data.is_public && data.user_id !== userData.user?.id)) {
+  if (!data || (!data.isPublic && data.userId !== session?.user?.id)) {
     notFound();
   }
 

@@ -1,24 +1,32 @@
 import { NextResponse } from "next/server";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth/options";
+import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
   const { reportId } = await request.json();
-  const supabase = createSupabaseAdminClient();
-  const auth = await createSupabaseServerClient();
-  const { data } = await auth.auth.getUser();
+  const session = await getServerSession(authOptions);
 
-  if (!supabase || !data.user || !reportId) {
-    return NextResponse.json({ error: "Authentication, Supabase, and reportId are required." }, { status: 400 });
+  if (!session?.user?.id || !reportId) {
+    return NextResponse.json({ error: "Authentication and reportId are required." }, { status: 400 });
   }
 
-  const { error } = await supabase.from("favorites").upsert({
-    user_id: data.user.id,
-    report_id: reportId
-  });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  try {
+    await prisma.favorite.upsert({
+      where: {
+        userId_reportId: {
+          userId: session.user.id,
+          reportId
+        }
+      },
+      update: {},
+      create: {
+        userId: session.user.id,
+        reportId
+      }
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to save favorite." }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });
@@ -26,23 +34,18 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   const { reportId } = await request.json();
-  const supabase = createSupabaseAdminClient();
-  const auth = await createSupabaseServerClient();
-  const { data } = await auth.auth.getUser();
+  const session = await getServerSession(authOptions);
 
-  if (!supabase || !data.user || !reportId) {
-    return NextResponse.json({ error: "Authentication, Supabase, and reportId are required." }, { status: 400 });
+  if (!session?.user?.id || !reportId) {
+    return NextResponse.json({ error: "Authentication and reportId are required." }, { status: 400 });
   }
 
-  const { error } = await supabase
-    .from("favorites")
-    .delete()
-    .eq("user_id", data.user.id)
-    .eq("report_id", reportId);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  }
+  await prisma.favorite.deleteMany({
+    where: {
+      userId: session.user.id,
+      reportId
+    }
+  });
 
   return NextResponse.json({ ok: true });
 }

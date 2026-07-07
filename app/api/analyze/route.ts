@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
 import { generateStartupReport } from "@/lib/ai/report";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { authOptions } from "@/lib/auth/options";
+import { prisma } from "@/lib/prisma";
 import { startupInputSchema } from "@/lib/validation";
 
 export const runtime = "nodejs";
@@ -30,29 +31,29 @@ export async function POST(request: Request) {
         const report = await generateStartupReport(parsed.data);
         controller.enqueue(sse("status", { message: "Saving report" }));
 
-        const supabase = createSupabaseAdminClient();
-        const authClient = await createSupabaseServerClient();
-        const { data } = await authClient.auth.getUser();
+        const session = await getServerSession(authOptions);
 
-        if (supabase) {
-          await supabase.from("startup_reports").insert({
+        await prisma.startupReport.create({
+          data: {
             id: report.id,
-            user_id: data.user?.id ?? null,
+            userId: session?.user?.id ?? null,
             title: report.startupName,
             input: report.input,
             report,
             mode: report.mode,
             model: parsed.data.model,
-            is_public: false
-          });
-
-          if (data.user?.id) {
-            await supabase.from("history").insert({
-              user_id: data.user.id,
-              report_id: report.id,
-              action: "created"
-            });
+            isPublic: false
           }
+        });
+
+        if (session?.user?.id) {
+          await prisma.history.create({
+            data: {
+              userId: session.user.id,
+              reportId: report.id,
+              action: "created"
+            }
+          });
         }
 
         controller.enqueue(sse("report", report));
